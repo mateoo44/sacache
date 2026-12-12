@@ -282,7 +282,37 @@ function limpiar-navegadores {
     write-host "cache de navegadores eliminada" -ForegroundColor Green
 }
 
+function herramientas-extras {
+    Clear-Host
+    write-host "=== HERRAMIENTAS EXTRAS ==="
+    write-host "1. Vaciar paperalera de reciclaje"
+    write-host "2. abrir liberador de espacio en disco (de windows)"
+    write-host "3. ver tiempo prendida de la PC y CPU"
+    write-host "0. Volver menu"
 
+    $op = Read-host "elegi una opcion (0-3)"
+
+    switch ($op) {
+        "1"{
+            Write-host "vaciando papelera..." -foreground yellow
+            clear-Recyclebin -confirm:$false -ErrorAction SilentlyContinue
+            write-host "papelera limpia " -foregroundcolor green
+        }
+        "2"{
+            write-host "abriendo herramientas de windows" -foregroundcolor yellow
+            cleanmgr /lowdisk
+        }
+        "3"{
+            $cpu = (Get-CimInstance Win32_Processor).Name
+            $os = Get-CimInstance Win32_OperatingSystem
+            $encendida = (Get-date) - $os.LastbootUpTime
+            write-host "procesador: $cpu" 
+            write-host "tiempo encendida: $($encendida.Days) dias, $($encendida.Hours) horas y $($encendida.Minutes) minutos" -foregroundcolor green
+        }
+        "0"{ return }
+        Default { write-host "opcion invalida" -foregroundcolor Red }
+    }
+}
 
 #menu principal    
 $espacioinicial = Ver-espaciolibre
