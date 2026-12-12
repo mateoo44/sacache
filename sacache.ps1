@@ -1,5 +1,60 @@
 [console]::OutputEncoding = [System.Text.Encoding]::UTF-8
 
+function buscar-duplicado{
+    write-host "buscando archivos duplicados en descargas..."
+    Write-host "esto puede tarda unos minutos..."
+
+    $ruta = "$env:USERPROFILE\Downloads"
+    if (-not (Test-Path $ruta)){
+        write-host "no se encontro la carpeta descargas." foregroundcolor Red
+        return
+    }
+
+    $archivos = Get-ChildItem -path $ruta -File -ErrorAction silentlyContinue
+    $archivos = $archivos | Group-Object length | Where-Object { $_.Count -gt 1 } | foreach-Object { $_.Group }
+    $vistos = @{}
+    $duplicados = @()
+
+    foreach ($archivo in $archivos) {
+        $hash = (Get-FileHash -path  $archivo.FullName -algorithm MD5 -ErrorAction SilentlyContinue).Hash
+
+        if ($hash) {
+            if ($vistos.ContainsKey($Hash)){
+                $duplicados += $archivo 
+
+            }else {
+                $vistos[$hash] = $archivo.FullName
+            }
+        }
+    }
+
+    if ($duplicados.count -eq 0) {
+        Write-host "no se encontraron archivos duplicados"
+        return
+    }
+    write-host "copias duplicadas encontradas:" -Foregroundcolor cyan
+    for ($i = 0; $i -lt $duplicados.Count; $i++){
+        Write-host "$($i + 1). $($duplicados[$i].Name)  ($($duplicados[$i].fullname))" -foregroundcolor White
+    }
+
+
+    $confirmar = read-host "queres eliminar TODAS estas copias duplicadas? (s/n)"
+    if ($confirmar -eq "s"){
+        foreach ($dup  in $duplicados) {
+            Remove-Item -Path $dup.Fullname -Force -ErrorAction SilentlyContinue 
+        }
+        write-host "copias duplicadas eliminidas con exito :D" -foregroundcolor Green
+
+    }else{
+        write-host "cancelado. no borro nada." -foregroundcolor yellow
+    }
+}
+
+
+
+
+
+
 function monitor-sistema {
     clear-host
     write-host "=== MONITOR DE SALUD ===" -ForegroundColor Cyan
@@ -13,10 +68,11 @@ function monitor-sistema {
 
 
     write-host "memoria RAM: $ramusadaGB GB / $ramtotalGB GB ($porcentajeRam% en uso)" -ForegroundColor yellow
-
     $bloquesllenos = [math]::Round(($porcentajeRam / 100) * 20)
     $bloquesvacios = 20 - $bloquesllenos
     $barra = "[" + ("#" * $bloquesllenos) + ("-" * $bloquesvacios)
+
+    #sixsevennn676767
 
     $colorbarra = "Green"
     if ($porcentajeRam -gt 80) { $colorbarra = "Red" }
@@ -70,6 +126,98 @@ function monitor-sistema {
 }
 
 
+function diagnostico-red {
+    clear-host
+    write-host "=== DIAGNOSTICO Y REPARACION DE RED ===" -foregroundcolor cyan
+    
+    
+    write-host "[+] obteniendo datos de red local..." -foregroundcolor yellow
+    $iplocal = (Get-NetIPAddress -AddressFamily IPv4 | where-object { $_.InterfaceAlias -notlike "*Loopback*" -and $_.IPAddress -notlike "169.254.*"} | select-object -first 1).IPAddress
+    write-host "     tu ip local (IPv4): $iplocal"
+
+    write-host "probando latencia(ping contra 8.8.8.8...)" -foregroundcolor yellow
+    $pings = Test-Connection -ComputerName 8.8.8.8 -count 4 -ErrorAction SilentlyContinue
+
+    if ($pings) {
+        $promedio = [math]::Round(($pings | measure-Object ResponseTime -Average).Average, 1)
+        $colorPing = if ($promedio -lt 50) { "Green" }elseif ($promedio -lt 120) {"yellow"} else { "red" }
+        write-host "    ping promedio: $promedio ms (4 paquetes recibidos)" -foregroundcolor $colorPing
+    } else {
+        write-host "     sin conexion a internet o ping bloqueado." -foregroundcolor red
+    }
+
+    $limpiar = read-host "queres limpiar la cache de DNS para  acelerar/destrabar la red? (s/n)"
+    if ($limpiar -eq "s") {
+        ipconfig /flushdns | Out-null
+        write-host "    cache de DNS limpiada con exito" -foregroundcolor green
+    }
+}
+
+
+
+
+
+function Mostrar-Menuflechas {
+    param([string[]]$opciones)
+    $seleccionado = 0
+
+    do{
+        Clear-host
+        Write-host "==========================================" -foregroundcolor cyan
+        write-host "         SACACHE-WINDOWS CLEANER          " -foregroundcolor cyan
+        Write-host "==========================================" -foregroundcolor cyan
+        Write-host "espacio libre en C:\ : $(Ver-Espaciolibre) GB" -foregroundcolor white
+        write-host "usa las flechas (arriba/abajo) y ENTER: " -foregroundcolor gray
+
+        for ($i = 0; $i -lt $opciones.count; $i++) {
+            if ($i -eq $seleccionado) {
+                write-host " > $($opciones[$i]) " -foregroundcolor black -backgroundcolor cyan
+            }else{
+                write-host "     $($opciones[$i])" -foregroundcolor white
+            }
+
+        } 
+
+        $tecla = $host.UI.RawUI.Readkey("NoEcho,IncludeKeyDown").VirtualKeyCode
+        
+        if ($tecla -eq 38){
+            $seleccionado--
+            if ($seleccionado -lt 0) { $seleccionado = $opciones.count - 1 }
+        }
+        elseif ($tecla -eq 40){
+            $seleccionado++
+            if ($seleccionado -ge $opciones.count){ $seleccionado = 0 }
+
+        }
+    } while ($tecla -ne 13)
+
+
+    return $seleccionado
+}
+
+function limpieza-profunda{
+    clear-host 
+    Write-host "=== LIMPIEZA PROFUNDA DE WINDOWS Y APPS ===" -foregroundcolor cyan
+    write-host "escaneando y limpiando carpetas ocultas del sistema..." -foregroundcolor yellow
+
+    write-host "[1/5] limpiando archivos prefetch..." 
+    Remove-Item -Path "C:\Windows\Prefetch\*" -Force -ErrorAction SilentlyContinue 
+
+    write-host "[2/5] limpiando residuos de windows update..."
+    Remove-Item -Path "C:\Windows\SoftwareDistribution\Download\*" -Recurse -Force -ErrorAction SilentlyContinue
+
+    write-host "[3/5] limpiando cache de miniaturas(Thumbnails)..."
+    Remove-Item -Path "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\thumbcache_*.db" -Force -ErrorAction SilentlyContinue
+    
+    write-host "[4/5] limpiando volcado de errores (crashDumps)..."
+    Remove-Item -Path "$env:LOCALAPPDATA\CrashDumps\*" -Recurse -Force -ErrorAction SilentlyContinue
+    
+    write-host "[5/5] limpiando cache oculta de discord y spotify..."
+    Remove-Item -Path "$env:APPDATA\discord\Cache\Cache_Data\*" -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path "$env:LOCALAPPDATA\Spotify\Storage\*" -Recurse -Force -ErrorAction SilentlyContinue
+
+    write-host "limpieza profunda completada con exito" -foregroundColor green
+}
 
 
 
@@ -137,54 +285,51 @@ function limpiar-navegadores {
 
 
 #menu principal    
-Clear-Host
-$espacioInicial = Ver-espaciolibre
+$espacioinicial = Ver-espaciolibre
+$listaopciones = @(
+    "limpiar archivos temporales",
+    "limpiar cache de navegadores",
+    "buscar y borrar archivos pesados (+100MB)",
+    "monitor y optimizador de RAM",
+    "hacer limpieza completa",
+    "buscar archivos duplicados",
+    "diagnostico de reparacion de Red",
+    "limpieza profunda de almacenamiento"
+    "salir"
+)
 
 do {
-    Write-Host "====================================================" -ForegroundColor Cyan
-    Write-Host "             SACACHE - Liberador de espacio         " -ForegroundColor Cyan
-    Write-Host "====================================================" -ForegroundColor Cyan
+    $elegido = Mostrar-Menuflechas -opciones $listaopciones
 
-    Write-Host "1. Limpiar archivos temporales"
-    Write-Host "2. limpiar cache de navegadores"
-    Write-Host "3. buscar archivos pesados en descargas(+100MB)"
-    Write-Host "4. Monitor de RAM y procesos pesados"
-    write-Host "5. hacer limpieza COMPLETA(todo lo anterior)"
-    Write-Host "6. Salir"
-
-    $opcion = Read-Host "elegi una opcion (1-6)"
-
-    switch ($opcion) {
-        1 { limpiar-temporales}
-        2 { limpiar-navegadores}
-        3 { buscar-archivos-pesados}
-        4 { monitor-sistema}
-        5 { 
-         limpiar-temporales
-         limpiar-navegadores
-         buscar-archivos-pesados
-         }
-        6 { 
-            $espacioFinal = Ver-espaciolibre
-            $espacioAhorrado = [math]::Round($espacioFinal - $espacioInicial, 2)
-            if ($espacioAhorrado -lt 0) { $espacioAhorrado = 0 }
-                Write-Host "listo liberaste $espacioAhorrado GB en total ¡chau!" -ForegroundColor cyan
-        
+    switch ($elegido) {
+        0 { limpiar-temporales}
+        1 { limpiar-navegadores}
+        2 { Buscar-archivos-pesados}
+        3 { monitor-sistema}
+        4 { 
+            limpiar-temporales
+            limpiar-navegadores
         }
-        default { Write-Host "Opción no válida. Intente nuevamente." -ForegroundColor Red }
+        5{ buscar-duplicado}
+        6{ diagnostico-red}
+        7{ limpieza-profunda}
+        8{ 
+            $espacioFinal = Ver-espaciolibre
+            $ahorrado = [math]::Round($espacioFinal - $espacioInicial, 2)
+            if ($ahorrado -lt 0) { $ahorrado = 0 }
+            write-host "listo liberaste $ahorrado GB en total. chau" -foregroundcolor cyan
+
+
+        }
+
+            
     }
 
-} while ($opcion -ne 6)
+    if ($elegido -ne 8) { 
+        Read-host "presiona ENTER para volver al menu..."
 
+    }
 
+}while ($elegido -ne 8)
 
-#QUE ES SACACHE?
-#SACACHE es un script en PowerShell que permite liberar espacio en disco de manera sencilla
-#tiene varias funciones que ayudan a liberar espacio, como limpiar archivos temporales, limpiar la cache de navegadores y buscar archivos pesados en la carpeta de descargas.
-#REQUISITOS
-#sistema operativo: Windows 10 o superior
-#PowerShell 5.1 o superior(ya viene preinstalado en Windows)
-#INSTALACION
-#1. abri poweershell en la carpeta donde descargaste el script
-#2.si es tu primera vez corriendo scripts, ejecuta: set-executionpolicy -scope currentuser -executionpolicy remotesigned
-#3. ejecuta el script con: .\sacache.ps1
+    
